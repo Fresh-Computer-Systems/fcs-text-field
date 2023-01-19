@@ -1,5 +1,9 @@
 .fcs-disabled-item {
      pointer-events: all;
+     color: #707070;
+}
+td > div > .fcs-disabled-item {
+     color: #707070;
 }
 
 /* Using class apex-item-text as well as fcs-readonly-item gives it priority over the theme */

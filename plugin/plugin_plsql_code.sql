@@ -1,23 +1,31 @@
-procedure render
-  ( p_item   in            apex_plugin.t_item
-  , p_plugin in            apex_plugin.t_plugin
-  , p_param  in            apex_plugin.t_item_render_param
-  , p_result in out nocopy apex_plugin.t_item_render_result
-  )
-as
-    --
-    l_result        apex_plugin.t_page_item_render_result;
-    l_escaped_value varchar2(32767)           := apex_escape.html(p_param.value);
-    l_name          apex_plugin.t_input_name;
-    l_display_value varchar2(32767);
-    --
-    l_enter_submit  boolean                   := (coalesce(p_item.attribute_01, 'N') = 'Y');
-    l_is_disabled   boolean                   := (coalesce(p_item.attribute_02, 'N') = 'Y');
-    l_save_state    boolean                   := (coalesce(p_item.attribute_03, 'N') = 'Y'); -- Send On Page Submit
-    l_text_case     p_item.attribute_06%type  := p_item.attribute_06;
-    l_subtype       p_item.attribute_07%type  := p_item.attribute_07;
-    --
+--
+----------------------------------------------------------------------------------------------------------------------------------
+--
+procedure render (p_item   in            apex_plugin.t_item,
+                  p_plugin in            apex_plugin.t_plugin,
+                  p_param  in            apex_plugin.t_item_render_param,
+                  p_result in out nocopy apex_plugin.t_item_render_result) as
+  --
+  l_escaped_value varchar2(32767)           := apex_escape.html(p_param.value);
+  l_name          apex_plugin.t_input_name;
+  l_display_value varchar2(32767);
+  l_html          clob;
+  --
+  l_enter_submit  boolean                   := (coalesce(p_item.attributes.get_varchar2('attribute_01'), 'N') = 'Y');
+  l_is_disabled   boolean                   := (coalesce(p_item.attributes.get_varchar2('attribute_02'), 'N') = 'Y');
+  l_save_state    boolean                   := (coalesce(p_item.attributes.get_varchar2('attribute_03'), 'N') = 'Y'); -- Send On Page Submit
+  l_keyboard      p_item.attribute_04%type  := p_item.attributes.get_varchar2('attribute_04');
+  l_text_case     p_item.attribute_06%type  := p_item.attributes.get_varchar2('attribute_06');
+  l_subtype       p_item.attribute_07%type  := p_item.attributes.get_varchar2('attribute_07');
+  l_min_value     p_item.attribute_08%type  := p_item.attributes.get_varchar2('attribute_08');
+  l_max_value     p_item.attribute_09%type  := p_item.attributes.get_varchar2('attribute_09');
+  l_alignment     p_item.attribute_10%type  := p_item.attributes.get_varchar2('attribute_10');
+  --
 begin
+  -- Debugging information
+  if apex_application.g_debug then
+      apex_plugin_util.debug_page_item(p_plugin, p_item, p_param.value, p_param.is_readonly, p_param.is_printer_friendly);
+  end if;
   --
   if p_param.value_set_by_controller and
      p_param.is_readonly
@@ -52,48 +60,42 @@ begin
       l_name := apex_plugin.get_input_name_for_item;
     end if;
     --
-    sys.htp.prn('<input type="'||l_subtype||'" ' ||
-                apex_plugin_util.get_element_attributes (p_item,
-                                                         l_name,
-                                                         'text_field apex-item-text' ||
-                                                           case when l_is_disabled       then ' apex_disabled fcs-disabled-item u-color-14-bg' end ||
-                                                           case when p_param.is_readonly then ' fcs-readonly-item' end
-                                                        ) ||
-                'value="'||l_escaped_value||'" '||
-                'size="'||p_item.element_width||'" '||
-                'maxlength="'||p_item.element_max_length||'" '||
-                case when l_text_case = 'U'
-                then 'data-text-case="UPPER" '
-                -- then 'onkeyup="this.value = this.value.toUpperCase();" '
-                when l_text_case = 'L'
-                then 'data-text-case="LOWER" '
-                -- then 'onkeyup="this.value = this.value.toLowerCase();" '
-                else '' end ||
-                --
-                case when l_enter_submit and not l_is_disabled
-                then
-                  'onkeypress="return apex.submit({request:''' || p_item.name || ''',submitIfEnter:event})" '
-                end ||
-                --
-                case
-                  when l_is_disabled
-                  then
-                    case when l_save_state
-                    then
-                        'readonly="readonly" '
-                    else
-                        'disabled="disabled" '
-                    end
-                  when p_param.is_readonly
-                  then
-                    'readonly="readonly" tabindex="-1" '
-                end ||
-                ' />');
+    l_html :=
+        '<input type="'||case when l_subtype != 'number' then sys.htf.escape_sc(l_subtype) else 'text' end||'" '
+     || apex_plugin_util.get_element_attributes (p_item,
+                                                 l_name,
+                                                   case when l_subtype = 'number' then 'number_field apex-item-text apex-item-number' else 'text_field apex-item-text' end ||
+                                                   case when l_text_case = 'U'    then ' u-textUpper' when l_text_case = 'L' then ' u-textLower' else '' end ||
+                                                   case when l_alignment = 'end'  then ' u-textEnd' end ||
+                                                   case when p_param.is_readonly  then ' fcs-readonly-item' end ||
+                                                   case when l_text_case = 'U'    then ' u-textUpper' when l_text_case = 'L' then ' u-textLower' else '' end
+                                                )
+     || 'value="'||l_escaped_value||'" '
+     || 'size="'||p_item.element_width||'" '
+     || 'maxlength="'||p_item.element_max_length||'" '
+     --
+     || case when l_subtype = 'number' then 'inputmode="' || l_keyboard || '" ' end
+     --
+     || case when l_enter_submit and not l_is_disabled
+        then
+          'onkeypress="return apex.submit({request:''' || p_item.name || ''',submitIfEnter:event})" '
+        end
+     --
+     || case when l_is_disabled
+        then
+          case when l_save_state
+          then
+            'readonly="readonly" '
+          else
+            'disabled="disabled" '
+          end
+        when p_param.is_readonly
+        then
+          'readonly="readonly" tabindex="-1" '
+        end
+     || ' />';
 
-    --
-    apex_javascript.add_onload_code(p_code => 'fcsTextField(apex.item(' ||p_item.name || '))');
-    -- l_result.javascript_function := 'fcsTextField(this);';
-    -- l_result.javascript_function := 'function() { return fcsTextField(this); }';
+    sys.htp.p(l_html);
     --
     if p_item.icon_css_classes is not null
     then
@@ -114,19 +116,16 @@ end render;
 --
 ----------------------------------------------------------------------------------------------------------------------------------
 --
-procedure validate
-  ( p_item     in apex_plugin.t_item
-  , p_plugin   in apex_plugin.t_plugin
-  , p_param    in apex_plugin.t_item_validation_param
-  , p_result   in out nocopy apex_plugin.t_item_validation_result
-  )
-is
-    --
-    c_trim_spaces      constant varchar2(100) := nvl(p_item.attribute_05, 'BOTH');
-    c_restricted_chars constant varchar2(4)   := chr(32) || chr(10) || chr(13) || chr(9);
-    --
-    l_value varchar2( 32767 );
-    --
+procedure validate (p_item   in            apex_plugin.t_item,
+                    p_plugin in            apex_plugin.t_plugin,
+                    p_param  in            apex_plugin.t_item_validation_param,
+                    p_result in out nocopy apex_plugin.t_item_validation_result) is
+  --
+  c_trim_spaces      constant varchar2(100) := nvl(p_item.attributes.get_varchar2('attribute_05'), 'BOTH');
+  c_restricted_chars constant varchar2(4)   := chr(32) || chr(10) || chr(13) || chr(9);
+  --
+  l_value varchar2( 32767 );
+  --
 begin
   --
   if c_trim_spaces != 'NONE'
